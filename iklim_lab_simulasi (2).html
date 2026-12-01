@@ -1,0 +1,1860 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cuaca & Tubuh — Simulasi Lingkungan</title>
+
+<style>
+/* =========================================
+   1. GLOBAL STYLE
+========================================= */
+:root {
+  --navy:#173b63;
+  --blue:#2878b9;
+  --sky:#eaf5ff;
+  --yellow:#ffd83d;
+  --ink:#172b40;
+  --muted:#66788a;
+  --card:rgba(255,255,255,.94);
+  --line:#e4edf5;
+  --shadow:0 16px 40px rgba(30,75,115,.12);
+}
+
+* {
+  box-sizing:border-box;
+}
+
+body {
+  margin:0;
+  font-family:Inter,Segoe UI,Arial,sans-serif;
+  color:var(--ink);
+  background:linear-gradient(
+    180deg,#dff1ff 0%,#f4f9fd 48%,#e8f3fa 100%
+  );
+  min-height:100vh;
+}
+
+button,input {
+  font:inherit;
+}
+
+/* =========================================
+   2. SPLASH SCREEN
+========================================= */
+
+#splash-screen {
+  position:fixed;
+  inset:0;
+  width:100%;
+  height:100%;
+  min-height:100vh;
+  background:#0f172a;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  align-items:center;
+  color:#f8fafc;
+  z-index:9999;
+  overflow:hidden;
+
+  transition:
+    transform .8s cubic-bezier(.77,0,.175,1),
+    opacity .8s ease;
+}
+
+/* Transisi keluar ke atas */
+#splash-screen.slide-up {
+  transform:translateY(-100%);
+  opacity:0;
+  pointer-events:none;
+}
+
+/* Konten utama muncul setelah splash */
+#main-app {
+  opacity:0;
+  transition:opacity .7s ease;
+}
+
+body.page-ready #main-app {
+  opacity:1;
+}
+
+/* Mengunci scroll selama splash */
+body.loading {
+  overflow:hidden;
+}
+
+/* Area animasi */
+.geo-stage {
+  position:relative;
+  width:140px;
+  height:140px;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  margin-bottom:30px;
+}
+
+/* Persegi: Rotasi + Dilatasi */
+.geo-square {
+  position:absolute;
+  width:100px;
+  height:100px;
+  border:3px solid #38bdf8;
+  animation:rotateAndScale 3s infinite ease-in-out;
+}
+
+/* Poligon: Perubahan bentuk */
+.geo-morph {
+  position:absolute;
+  width:65px;
+  height:65px;
+  background:linear-gradient(135deg,#818cf8,#c084fc);
+  animation:morphShape 3s infinite ease-in-out;
+}
+
+/* Titik: Translasi orbit */
+.geo-orbit {
+  position:absolute;
+  width:12px;
+  height:12px;
+  background:#f43f5e;
+  border-radius:50%;
+  animation:orbitTranslate 3s infinite linear;
+}
+
+/* Judul splash */
+.app-title {
+  font-size:2rem;
+  font-weight:700;
+  letter-spacing:4px;
+  text-transform:uppercase;
+  text-align:center;
+
+  animation:textTransform 1.2s
+    cubic-bezier(.22,1,.36,1) forwards;
+}
+
+.app-subtitle {
+  font-size:.9rem;
+  color:#94a3b8;
+  margin-top:8px;
+  letter-spacing:1px;
+  text-align:center;
+  opacity:0;
+  animation:fadeIn 1s ease .5s forwards;
+}
+
+/* Animasi rotasi dan dilatasi */
+@keyframes rotateAndScale {
+  0% {
+    transform:rotate(0deg) scale(.8);
+    border-radius:0%;
+  }
+  50% {
+    transform:rotate(135deg) scale(1.2);
+    border-radius:25%;
+    border-color:#c084fc;
+  }
+  100% {
+    transform:rotate(360deg) scale(.8);
+    border-radius:0%;
+  }
+}
+
+/* Animasi perubahan bentuk */
+@keyframes morphShape {
+  0% {
+    clip-path:polygon(50% 0%,0% 100%,100% 100%);
+    transform:rotate(0deg) scale(1);
+  }
+  33% {
+    clip-path:polygon(50% 0%,100% 50%,50% 100%,0% 50%);
+    transform:rotate(-90deg) scale(.85);
+  }
+  66% {
+    clip-path:polygon(
+      25% 0%,75% 0%,100% 50%,
+      75% 100%,25% 100%,0% 50%
+    );
+    transform:rotate(-180deg) scale(1.1);
+  }
+  100% {
+    clip-path:polygon(50% 0%,0% 100%,100% 100%);
+    transform:rotate(-360deg) scale(1);
+  }
+}
+
+/* Animasi translasi orbit */
+@keyframes orbitTranslate {
+  0% {
+    transform:rotate(0deg) translateX(65px) rotate(0deg);
+  }
+  100% {
+    transform:rotate(360deg) translateX(65px) rotate(-360deg);
+  }
+}
+
+/* Animasi teks */
+@keyframes textTransform {
+  0% {
+    opacity:0;
+    transform:translateY(30px) scale(.9);
+  }
+  100% {
+    opacity:1;
+    transform:translateY(0) scale(1);
+  }
+}
+
+@keyframes fadeIn {
+  to {
+    opacity:1;
+  }
+}
+
+/* =========================================
+   3. HEADER / NAVBAR
+========================================= */
+
+.topbar {
+  height:76px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:0 5.5%;
+  background:rgba(255,255,255,.78);
+  backdrop-filter:blur(12px);
+  border-bottom:1px solid rgba(255,255,255,.8);
+  position:sticky;
+  top:0;
+  z-index:5;
+}
+
+.brand {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  font-weight:800;
+  letter-spacing:.2px;
+}
+
+.brand-mark {
+  width:42px;
+  height:42px;
+  border-radius:14px;
+  background:linear-gradient(135deg,#ffdb43,#ff9d37);
+  display:grid;
+  place-items:center;
+  font-size:23px;
+  box-shadow:0 7px 16px #f6c34c55;
+}
+
+.brand small {
+  display:block;
+  color:var(--muted);
+  font-weight:500;
+  font-size:11px;
+  margin-top:3px;
+}
+
+.nav {
+  display:flex;
+  gap:10px;
+  align-items:center;
+}
+
+.nav a {
+  color:#536b80;
+  text-decoration:none;
+  font-size:13px;
+  padding:10px 14px;
+  border-radius:20px;
+}
+
+.nav a:hover,
+.nav a.active {
+  background:#e7f2fc;
+  color:#1765a3;
+}
+
+/* =========================================
+   4. MAIN CONTAINER & HERO
+========================================= */
+
+.wrap {
+  max-width:1320px;
+  margin:auto;
+  padding:34px 34px 60px;
+}
+
+.hero {
+  position:relative;
+  overflow:hidden;
+  border-radius:28px;
+  padding:38px 44px;
+  min-height:245px;
+  background:linear-gradient(
+    110deg,#174e7b 0%,#267eb5 52%,#83c6e8 100%
+  );
+  color:white;
+  box-shadow:var(--shadow);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+}
+
+.hero:before,
+.hero:after {
+  content:"";
+  position:absolute;
+  border-radius:50%;
+  background:rgba(255,255,255,.10);
+}
+
+.hero:before {
+  width:340px;
+  height:340px;
+  right:100px;
+  top:-210px;
+}
+
+.hero:after {
+  width:260px;
+  height:260px;
+  right:-70px;
+  bottom:-180px;
+}
+
+.hero-copy {
+  position:relative;
+  z-index:1;
+  max-width:650px;
+}
+
+.eyebrow {
+  text-transform:uppercase;
+  letter-spacing:2px;
+  font-size:11px;
+  font-weight:800;
+  color:#ffe36a;
+}
+
+h1 {
+  font-size:clamp(34px,4vw,55px);
+  line-height:1.05;
+  margin:13px 0 12px;
+  letter-spacing:-1.8px;
+}
+
+h1 span {
+  color:#ffdf4f;
+}
+
+.hero p {
+  margin:0;
+  color:#e5f3ff;
+  line-height:1.7;
+  max-width:570px;
+  font-size:14px;
+}
+
+.hero-art {
+  position:relative;
+  z-index:1;
+  width:360px;
+  height:220px;
+  margin-right:5%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+
+.hero-art img {
+  width:100%;
+  height:100%;
+  object-fit:contain;
+  display:block;
+}
+
+.section-head {
+  display:flex;
+  align-items:end;
+  justify-content:space-between;
+  margin:32px 2px 16px;
+}
+
+.section-head h2 {
+  margin:0;
+  font-size:21px;
+  letter-spacing:-.5px;
+}
+
+.section-head p {
+  margin:5px 0 0;
+  color:var(--muted);
+  font-size:12px;
+}
+
+.live {
+  font-size:11px;
+  color:#17804f;
+  background:#e2f7eb;
+  border-radius:20px;
+  padding:8px 12px;
+  font-weight:700;
+}
+
+/* =========================================
+   5. DASHBOARD
+========================================= */
+
+.dashboard {
+  display:grid;
+  grid-template-columns:1.35fr .85fr;
+  gap:18px;
+}
+
+.card {
+  background:var(--card);
+  border:1px solid #fff;
+  border-radius:20px;
+  padding:22px;
+  box-shadow:var(--shadow);
+}
+
+.card-title {
+  font-size:14px;
+  font-weight:800;
+  display:flex;
+  align-items:center;
+  gap:9px;
+}
+
+.card-title .ico {
+  font-size:20px;
+}
+
+.main-reading {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  margin-top:20px;
+}
+
+.temp-number {
+  font-size:clamp(66px,8vw,94px);
+  font-weight:800;
+  letter-spacing:-6px;
+  color:#f2ca25;
+  line-height:1;
+}
+
+.temp-number small {
+  font-size:34px;
+  letter-spacing:-1px;
+  vertical-align:top;
+  margin-left:5px;
+}
+
+.temp-status {
+  max-width:250px;
+}
+
+.pill {
+  display:inline-block;
+  padding:7px 11px;
+  border-radius:20px;
+  font-size:11px;
+  font-weight:800;
+  background:#fff1c2;
+  color:#986b00;
+}
+
+.temp-status h3 {
+  font-size:19px;
+  margin:10px 0 5px;
+}
+
+.temp-status p {
+  font-size:12px;
+  line-height:1.6;
+  color:var(--muted);
+  margin:0;
+}
+
+.metric-grid {
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:14px;
+  margin-top:18px;
+}
+
+.metric {
+  background:#f5f9fc;
+  border:1px solid #e9f0f6;
+  border-radius:16px;
+  padding:17px;
+}
+
+.metric .label {
+  font-size:11px;
+  color:var(--muted);
+  font-weight:700;
+}
+
+.metric .value {
+  font-size:27px;
+  font-weight:800;
+  color:#246aa5;
+  margin:8px 0 4px;
+}
+
+.metric .sub {
+  font-size:10px;
+  color:#7b8b99;
+  line-height:1.4;
+}
+
+/* Kondisi tubuh */
+
+.body-card {
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+}
+
+.body-top {
+  display:flex;
+  align-items:center;
+  gap:15px;
+  margin:17px 0;
+}
+
+.body-figure {
+  width:88px;
+  height:112px;
+  border-radius:18px;
+  background:linear-gradient(160deg,#ffe5e8,#fff0d7);
+  display:grid;
+  place-items:center;
+  font-size:58px;
+}
+
+.body-card h3 {
+  margin:0 0 7px;
+  font-size:20px;
+}
+
+.body-card p {
+  margin:0;
+  color:var(--muted);
+  font-size:12px;
+  line-height:1.6;
+}
+
+.bullet-list {
+  padding-left:18px;
+  margin:10px 0 0;
+  font-size:12px;
+  line-height:1.8;
+  color:#42566a;
+}
+
+.notice {
+  border-radius:13px;
+  padding:12px 14px;
+  background:#fff7df;
+  color:#785b14;
+  font-size:11px;
+  line-height:1.55;
+  margin-top:12px;
+}
+
+/* =========================================
+   6. SIMULASI & KONTROL
+========================================= */
+
+.content-grid {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:18px;
+  margin-top:18px;
+}
+
+.controls {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:16px;
+  margin-top:18px;
+}
+
+.control {
+  background:#f6f9fc;
+  border:1px solid #e9f0f6;
+  border-radius:15px;
+  padding:15px;
+}
+
+.control label {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  font-size:12px;
+  font-weight:800;
+}
+
+.control output {
+  color:#246aa5;
+  font-size:18px;
+}
+
+input[type=range] {
+  width:100%;
+  accent-color:#2479b8;
+  margin:15px 0 5px;
+  cursor:pointer;
+}
+
+.range-labels {
+  display:flex;
+  justify-content:space-between;
+  color:#8795a2;
+  font-size:10px;
+}
+
+.explain {
+  font-size:11px;
+  color:var(--muted);
+  line-height:1.5;
+  margin-top:7px;
+}
+
+.result-box {
+  background:linear-gradient(135deg,#eff7ff,#f9fcff);
+  border:1px solid #e1effa;
+  border-radius:16px;
+  padding:17px;
+  margin-top:16px;
+}
+
+.result-box h3 {
+  font-size:14px;
+  margin:0 0 7px;
+}
+
+.result-box p {
+  font-size:12px;
+  line-height:1.65;
+  color:#52697e;
+  margin:0;
+}
+
+.result-row {
+  display:flex;
+  gap:9px;
+  align-items:center;
+  flex-wrap:wrap;
+  margin-top:11px;
+}
+
+.tag {
+  font-size:10px;
+  font-weight:800;
+  padding:6px 9px;
+  border-radius:20px;
+  background:#e5f2fc;
+  color:#23699f;
+}
+
+.tag.warn {
+  background:#fff0d2;
+  color:#986300;
+}
+
+.tag.danger {
+  background:#ffe4e3;
+  color:#b83d35;
+}
+
+.tag.good {
+  background:#e0f6e9;
+  color:#21774a;
+}
+
+/* =========================================
+   7. TIPS & INFORMASI
+========================================= */
+
+.tip-list {
+  display:grid;
+  gap:10px;
+  margin-top:15px;
+}
+
+.tip {
+  display:flex;
+  gap:12px;
+  align-items:flex-start;
+  padding:12px;
+  border-radius:13px;
+  background:#f7fafc;
+}
+
+.tip-icon {
+  font-size:19px;
+}
+
+.tip strong {
+  font-size:12px;
+  display:block;
+  margin-bottom:4px;
+}
+
+.tip span {
+  font-size:11px;
+  color:var(--muted);
+  line-height:1.5;
+}
+
+/* Tabel */
+
+.forecast {
+  width:100%;
+  border-collapse:collapse;
+  margin-top:14px;
+  font-size:12px;
+}
+
+.forecast th {
+  text-align:left;
+  color:#668096;
+  background:#f1f7fc;
+  padding:11px;
+}
+
+.forecast td {
+  padding:12px 11px;
+  border-bottom:1px solid var(--line);
+}
+
+.forecast tr:last-child td {
+  border:0;
+}
+
+.footer {
+  text-align:center;
+  color:#8192a1;
+  font-size:11px;
+  margin-top:28px;
+  line-height:1.7;
+}
+
+.small-note {
+  font-size:10px;
+  color:#8a99a6;
+  line-height:1.5;
+  margin-top:12px;
+}
+
+/* =========================================
+   8. RESPONSIVE
+========================================= */
+
+@media(max-width:900px) {
+  .wrap {
+    padding:22px 18px;
+  }
+
+  .dashboard,
+  .content-grid {
+    grid-template-columns:1fr;
+  }
+
+  .hero {
+    padding:30px;
+    min-height:220px;
+  }
+
+  .hero-art {
+    font-size:75px;
+    margin-right:0;
+  }
+
+  .nav a {
+    padding:8px;
+    font-size:11px;
+  }
+}
+
+@media(max-width:600px) {
+  .topbar {
+    padding:0 16px;
+  }
+
+  .nav {
+    display:none;
+  }
+
+  .hero-art {
+    display:none;
+  }
+
+  .hero {
+    padding:27px;
+  }
+
+  .metric-grid {
+    grid-template-columns:1fr;
+  }
+
+  .controls {
+    grid-template-columns:1fr;
+  }
+
+  .main-reading {
+    align-items:flex-start;
+    gap:10px;
+    flex-direction:column;
+  }
+
+  .temp-number {
+    font-size:76px;
+  }
+
+  .section-head {
+    align-items:flex-start;
+    gap:10px;
+    flex-direction:column;
+  }
+
+  .app-title {
+    font-size:1.6rem;
+    letter-spacing:3px;
+  }
+
+  .app-subtitle {
+    font-size:.75rem;
+  }
+}
+
+@media(prefers-reduced-motion:reduce) {
+  #splash-screen,
+  #main-app {
+    transition:none;
+  }
+
+  .geo-square,
+  .geo-morph,
+  .geo-orbit,
+  .app-title,
+  .app-subtitle {
+    animation:none;
+  }
+}
+</style>
+</head>
+
+<body class="loading">
+
+<!-- =========================================
+     9. SPLASH SCREEN
+========================================= -->
+
+<div id="splash-screen">
+
+  <div class="geo-stage">
+    <div class="geo-square"></div>
+    <div class="geo-morph"></div>
+    <div class="geo-orbit"></div>
+  </div>
+
+  <div class="app-title">IKLIM.LAB</div>
+
+  <div class="app-subtitle">
+    EDUKASI SUHU & LINGKUNGAN
+  </div>
+
+</div>
+
+
+<!-- =========================================
+     10. MAIN WEBSITE
+========================================= -->
+
+<div id="main-app">
+
+<header class="topbar">
+
+  <div class="brand">
+    <div class="brand-mark">☀</div>
+
+    <div>
+      IKLIM<span style="color:#2780b9">.LAB</span>
+      <small>EDUKASI SUHU & LINGKUNGAN</small>
+    </div>
+  </div>
+
+  <nav class="nav">
+    <a class="active" href="#dashboard">Dashboard</a>
+    <a href="#simulasi">Simulasi</a>
+    <a href="#tips">Tips Kesehatan</a>
+  </nav>
+
+</header>
+
+
+<main class="wrap">
+
+  <!-- HERO -->
+
+  <section class="hero">
+
+    <div class="hero-copy">
+
+      <h1>
+        Ramalan <span>Cuaca</span><br>
+        & Kondisi Tubuh
+      </h1>
+
+      <p>
+        Jelajahi bagaimana perubahan suhu, kelembapan,
+        dan paparan ultraviolet memengaruhi lingkungan
+        serta respons tubuh manusia.
+      </p>
+
+    </div>
+
+    <div class="hero-art">
+      <img src="cuaca.jpg" alt="Ilustrasi perubahan cuaca">
+    </div>
+
+  </section>
+
+
+  <!-- DASHBOARD -->
+
+  <div class="section-head" id="dashboard">
+
+    <div>
+      <h2>Ringkasan kondisi lingkungan</h2>
+      <p>
+        Ubah parameter pada panel simulasi untuk melihat
+        perubahan hasil secara langsung.
+      </p>
+    </div>
+
+  </div>
+
+
+  <section class="dashboard">
+
+    <!-- KARTU SUHU -->
+
+    <article class="card">
+
+      <div class="card-title">
+        <span class="ico">🌡️</span>
+        Suhu lingkungan saat ini
+      </div>
+
+      <div class="main-reading">
+
+        <div class="temp-number">
+          <span id="tempBig">34</span><small>°C</small>
+        </div>
+
+        <div class="temp-status">
+
+          <span class="pill" id="tempBadge">SANGAT PANAS</span>
+
+          <h3 id="envTitle">Terik dan panas</h3>
+
+          <p id="envDesc">
+            Paparan panas dapat meningkatkan keringat
+            dan membuat tubuh lebih cepat lelah,
+            terutama saat beraktivitas.
+          </p>
+
+        </div>
+
+      </div>
+
+
+      <div class="metric-grid">
+
+        <div class="metric">
+          <div class="label">💧 KELEMBAPAN</div>
+          <div class="value" id="humidityMetric">65%</div>
+          <div class="sub" id="humidityLabel">Lembap</div>
+        </div>
+
+        <div class="metric">
+          <div class="label">☀️ UV INDEX</div>
+          <div class="value" id="uvMetric">6</div>
+          <div class="sub" id="uvLabel">Tinggi</div>
+        </div>
+
+        <div class="metric">
+          <div class="label">🌡️ SUHU TERASA</div>
+          <div class="value" id="feelsMetric">—</div>
+          <div class="sub" id="feelsLabel">
+            Berdasarkan Heat Index
+          </div>
+        </div>
+
+      </div>
+
+    </article>
+
+
+    <!-- KARTU KONDISI TUBUH -->
+
+    <article class="card body-card">
+
+      <div>
+
+        <div class="card-title">
+          <span class="ico"></span>
+          Kondisi tubuh
+        </div>
+
+        <div class="body-top">
+
+          <div class="body-figure">🧍🏻</div>
+
+          <div>
+            <h3 id="bodyTitle">Waspada panas</h3>
+            <p id="bodyShort">
+              Tubuh bekerja lebih keras untuk melepaskan panas.
+            </p>
+          </div>
+
+        </div>
+
+        <ul class="bullet-list" id="bodyBullets">
+          <li>Keringat dapat meningkat.</li>
+          <li>Risiko dehidrasi bertambah.</li>
+          <li>Istirahat di tempat teduh jika mulai tidak nyaman.</li>
+        </ul>
+
+      </div>
+
+      <div class="notice" id="bodyNotice">
+        Jika muncul kebingungan, pingsan, atau kondisi memburuk
+        akibat panas, segera minta bantuan medis.
+      </div>
+
+    </article>
+
+  </section>
+
+
+  <!-- SIMULASI -->
+
+  <section class="content-grid" id="simulasi">
+
+    <article class="card">
+
+      <div class="card-title">
+        <span class="ico"></span>
+        Atur simulasi lingkungan
+      </div>
+
+      <p class="explain">
+        Geser nilai berikut. Suhu, kelembapan, dan UV
+        merupakan parameter terpisah dan tidak saling
+        ditebak oleh sistem.
+      </p>
+
+
+      <div class="controls">
+
+        <!-- SUHU -->
+
+        <div class="control">
+
+          <label for="temp">
+            <span>🌡️ Suhu udara</span>
+            <output id="tempOut">34°C</output>
+          </label>
+
+          <input
+            id="temp"
+            type="range"
+            min="5"
+            max="50"
+            step="1"
+            value="34"
+          >
+
+          <div class="range-labels">
+            <span>5°C</span>
+            <span>50°C</span>
+          </div>
+
+          <div class="explain">
+            Temperatur udara yang diukur.
+          </div>
+
+        </div>
+
+
+        <!-- KELEMBAPAN -->
+
+        <div class="control">
+
+          <label for="humidity">
+            <span>💧 Kelembapan relatif</span>
+            <output id="humidityOut">65%</output>
+          </label>
+
+          <input
+            id="humidity"
+            type="range"
+            min="10"
+            max="100"
+            step="1"
+            value="65"
+          >
+
+          <div class="range-labels">
+            <span>10%</span>
+            <span>100%</span>
+          </div>
+
+          <div class="explain">
+            Persentase uap air di udara.
+          </div>
+
+        </div>
+
+
+        <!-- UV -->
+
+        <div class="control">
+
+          <label for="uv">
+            <span>☀️ UV Index</span>
+            <output id="uvOut">6</output>
+          </label>
+
+          <input
+            id="uv"
+            type="range"
+            min="0"
+            max="15"
+            step="1"
+            value="6"
+          >
+
+          <div class="range-labels">
+            <span>0</span>
+            <span>15+</span>
+          </div>
+
+          <div class="explain">
+            Tingkat radiasi ultraviolet matahari.
+          </div>
+
+        </div>
+
+
+        <!-- ANGIN -->
+
+        <div class="control">
+
+          <label for="wind">
+            <span>💨 Kecepatan angin</span>
+            <output id="windOut">5 km/jam</output>
+          </label>
+
+          <input
+            id="wind"
+            type="range"
+            min="0"
+            max="40"
+            step="1"
+            value="5"
+          >
+
+          <div class="range-labels">
+            <span>0</span>
+            <span>40 km/jam</span>
+          </div>
+
+          <div class="explain">
+            Angin dapat membantu pendinginan melalui penguapan.
+          </div>
+
+        </div>
+
+      </div>
+
+
+      <!-- HASIL SIMULASI -->
+
+      <div class="result-box">
+
+        <h3>📌 Interpretasi simulasi</h3>
+
+        <p id="interpretation">
+          Atur parameter untuk melihat penjelasan kondisi lingkungan.
+        </p>
+
+        <div class="result-row" id="resultTags"></div>
+
+      </div>
+
+    </article>
+
+
+    <!-- TIPS KESEHATAN -->
+
+    <article class="card" id="tips">
+
+      <div class="card-title">
+        <span class="ico">🩺</span>
+        Saran & tindakan yang disarankan
+      </div>
+
+      <p class="explain">
+        Rekomendasi edukatif berdasarkan kondisi simulasi.
+        Kenali gejala tubuh dan jangan hanya mengandalkan angka suhu.
+      </p>
+
+      <div class="tip-list" id="tipsList"></div>
+
+      <div class="small-note">
+        Penting: suhu terasa adalah perkiraan. Paparan matahari
+        langsung, pakaian, aktivitas, kondisi kesehatan,
+        dan lingkungan sekitar dapat mengubah risiko panas.
+      </div>
+
+    </article>
+
+  </section>
+
+
+  <!-- INDIKATOR CUACA DAN ISTILAH -->
+
+  <section class="content-grid">
+
+    <article class="card">
+
+      <div class="card-title">
+        <span class="ico">🌤️</span>
+        Kenali indikator cuaca
+      </div>
+
+      <table class="forecast">
+
+        <thead>
+          <tr>
+            <th>Indikator</th>
+            <th>Makna</th>
+            <th>Pengaruh utama</th>
+          </tr>
+        </thead>
+
+        <tbody>
+
+          <tr>
+            <td><b>Suhu</b></td>
+            <td>Panas atau dinginnya udara</td>
+            <td>Pengaturan suhu tubuh</td>
+          </tr>
+
+          <tr>
+            <td><b>Kelembapan</b></td>
+            <td>Kandungan uap air relatif</td>
+            <td>Kecepatan penguapan keringat</td>
+          </tr>
+
+          <tr>
+            <td><b>UV Index</b></td>
+            <td>Kekuatan radiasi ultraviolet</td>
+            <td>Risiko dampak radiasi UV pada kulit dan mata</td>
+          </tr>
+
+          <tr>
+            <td><b>Angin</b></td>
+            <td>Gerakan udara</td>
+            <td>Pelepasan panas dan penguapan</td>
+          </tr>
+
+        </tbody>
+
+      </table>
+
+    </article>
+
+
+    <article class="card">
+
+      <div class="card-title">
+        <span class="ico"></span>
+        Istilah penting
+      </div>
+
+      <div class="tip-list">
+
+        <div class="tip">
+          <div class="tip-icon">🌡️</div>
+          <div>
+            <strong>Termoregulasi</strong>
+            <span>
+              Kemampuan tubuh menjaga suhu internal agar tetap
+              berada pada rentang normal.
+            </span>
+          </div>
+        </div>
+
+        <div class="tip">
+          <div class="tip-icon">💦</div>
+          <div>
+            <strong>Dehidrasi</strong>
+            <span>
+              Kondisi ketika cairan yang hilang dari tubuh
+              lebih banyak daripada yang masuk.
+            </span>
+          </div>
+        </div>
+
+        <div class="tip">
+          <div class="tip-icon">🔥</div>
+          <div>
+            <strong>Heat exhaustion</strong>
+            <span>
+              Kelelahan akibat paparan panas berlebihan,
+              dapat disertai lemas, pusing, dan banyak berkeringat.
+            </span>
+          </div>
+        </div>
+
+        <div class="tip">
+          <div class="tip-icon">🚨</div>
+          <div>
+            <strong>Heatstroke</strong>
+            <span>
+              Kondisi darurat akibat panas yang dapat mengganggu
+              fungsi otak dan organ. Memerlukan pertolongan medis segera.
+            </span>
+          </div>
+        </div>
+
+      </div>
+
+    </article>
+
+  </section>
+
+
+  <!-- FOOTER -->
+
+  <div class="footer" id="tentang">
+
+    IKLIM.LAB · Media edukasi simulasi pengaruh suhu
+    terhadap lingkungan dan tubuh manusia.
+
+    <br>
+
+    Data pada halaman ini adalah simulasi, bukan prakiraan
+    cuaca aktual atau alat diagnosis kesehatan.
+
+  </div>
+
+</main>
+</div>
+
+
+<!-- =========================================
+     11. JAVASCRIPT
+========================================= -->
+
+<script>
+
+/* =========================================
+   A. SPLASH SCREEN CONTROLLER
+========================================= */
+
+document.addEventListener("DOMContentLoaded", () => {
+
+  const splash = document.getElementById("splash-screen");
+
+  // Splash screen ditampilkan selama 3,5 detik
+  setTimeout(() => {
+
+    // Animasi splash bergerak ke atas
+    splash.classList.add("slide-up");
+
+    // Tampilkan halaman utama
+    document.body.classList.add("page-ready");
+
+    // Izinkan halaman untuk di-scroll
+    document.body.classList.remove("loading");
+
+  }, 3500);
+
+});
+
+
+/* =========================================
+   B. SIMULASI LINGKUNGAN
+========================================= */
+
+const $ = id => document.getElementById(id);
+
+const controls = ["temp","humidity","uv","wind"];
+
+const clamp = (n,a,b) =>
+  Math.max(a,Math.min(b,n));
+
+
+/* HEAT INDEX */
+
+function heatIndexC(t,rh) {
+
+  const f = t * 9/5 + 32;
+  const R = rh;
+
+  let hi =
+    -42.379 +
+    2.04901523*f +
+    10.14333127*R -
+    .22475541*f*R -
+    .00683783*f*f -
+    .05481717*R*R +
+    .00122874*f*f*R +
+    .00085282*f*R*R -
+    .00000199*f*f*R*R;
+
+  if(R < 13 && f >= 80 && f <= 112) {
+    hi -= ((13-R)/4) *
+      Math.sqrt((17-Math.abs(f-95))/17);
+  }
+
+  if(R > 85 && f >= 80 && f <= 87) {
+    hi += ((R-85)/10) * ((87-f)/5);
+  }
+
+  return (hi-32)*5/9;
+
+}
+
+
+/* KATEGORI UV */
+
+function uvInfo(u) {
+
+  if(u <= 2)
+    return ["Rendah","Risiko UV rendah","good"];
+
+  if(u <= 5)
+    return ["Sedang","Perlindungan dianjurkan","warn"];
+
+  if(u <= 7)
+    return ["Tinggi","Perlindungan diperlukan","warn"];
+
+  if(u <= 10)
+    return ["Sangat tinggi","Batasi paparan langsung","danger"];
+
+  return ["Ekstrem","Hindari paparan langsung jika memungkinkan","danger"];
+
+}
+
+
+/* KATEGORI KELEMBAPAN */
+
+function humidityInfo(h) {
+
+  if(h <= 30)
+    return ["Sangat kering","Udara kering; kulit dan saluran napas dapat terasa tidak nyaman."];
+
+  if(h <= 40)
+    return ["Kering","Kelembapan rendah; penguapan keringat relatif mudah."];
+
+  if(h <= 60)
+    return ["Cukup nyaman","Kelembapan umumnya terasa nyaman bagi banyak orang."];
+
+  if(h <= 70)
+    return ["Agak lembap","Udara mulai terasa lembap; penguapan keringat dapat melambat."];
+
+  if(h <= 80)
+    return ["Lembap","Keringat lebih lambat menguap dan rasa gerah dapat meningkat."];
+
+  return ["Sangat lembap","Penguapan keringat terhambat, terutama saat suhu udara tinggi."];
+
+}
+
+
+/* KATEGORI SUHU */
+
+function tempInfo(t) {
+
+  if(t < 15)
+    return ["Dingin","Udara dingin dapat meningkatkan kehilangan panas tubuh."];
+
+  if(t < 21)
+    return ["Sejuk","Sebagian orang mungkin membutuhkan pakaian tambahan."];
+
+  if(t < 28)
+    return ["Relatif nyaman","Suhu umumnya lebih nyaman, bergantung pada aktivitas dan kelembapan."];
+
+  if(t < 33)
+    return ["Hangat","Tubuh dapat mulai berkeringat untuk melepaskan panas."];
+
+  if(t < 37)
+    return ["Panas","Risiko ketidaknyamanan dan kelelahan meningkat saat aktivitas."];
+
+  if(t < 41)
+    return ["Sangat panas","Paparan panas perlu dibatasi dan tubuh perlu didinginkan."];
+
+  return ["Panas ekstrem","Kondisi berisiko tinggi; hindari aktivitas di luar dan cari tempat sejuk."];
+
+}
+
+
+/* REKOMENDASI KESEHATAN */
+
+function makeTips(t,h,u,wind) {
+
+  const tips = [];
+
+  if(t >= 33)
+    tips.push([
+      "💧",
+      "Cukupi cairan",
+      "Minum air secara berkala; jangan menunggu sampai sangat haus."
+    ]);
+
+  if(t >= 33)
+    tips.push([
+      "🌳",
+      "Cari tempat teduh",
+      "Kurangi aktivitas berat, terutama saat matahari terik."
+    ]);
+
+  if(t >= 38)
+    tips.push([
+      "🧊",
+      "Dinginkan tubuh",
+      "Pindah ke tempat sejuk, longgarkan pakaian, dan gunakan kain basah sejuk."
+    ]);
+
+  if(t >= 41)
+    tips.push([
+      "🚨",
+      "Waspadai kondisi darurat",
+      "Jika kebingungan, pingsan, atau kondisi memburuk, segera minta bantuan medis darurat."
+    ]);
+
+  if(t < 15)
+    tips.push([
+      "🧥",
+      "Jaga kehangatan",
+      "Gunakan pakaian berlapis dan lindungi bagian tubuh dari udara dingin."
+    ]);
+
+  if(h > 70)
+    tips.push([
+      "🌬️",
+      "Perhatikan rasa gerah",
+      "Beristirahat di tempat berventilasi baik; kelembapan tinggi menghambat penguapan keringat."
+    ]);
+
+  if(h < 30)
+    tips.push([
+      "🫗",
+      "Jaga kenyamanan udara",
+      "Cukupi cairan dan hindari paparan udara sangat kering terlalu lama."
+    ]);
+
+  if(u >= 3)
+    tips.push([
+      "🧴",
+      "Lindungi kulit dan mata",
+      "Gunakan tabir surya, topi, kacamata pelindung UV, dan cari tempat teduh."
+    ]);
+
+  if(u >= 8)
+    tips.push([
+      "⏰",
+      "Atur waktu di luar ruangan",
+      "Batasi paparan matahari ketika UV sangat tinggi atau ekstrem."
+    ]);
+
+  if(wind < 5 && t >= 30)
+    tips.push([
+      "🌀",
+      "Kurangi aktivitas di area pengap",
+      "Angin lemah dapat mengurangi pendinginan tubuh; cari tempat sejuk."
+    ]);
+
+  if(!tips.length) {
+    tips.push([
+      "🌤️",
+      "Pertahankan kebiasaan sehat",
+      "Lakukan aktivitas sesuai kenyamanan dan tetap perhatikan perubahan kondisi tubuh."
+    ]);
+  }
+
+  return tips;
+
+}
+
+
+/* =========================================
+   C. FUNGSI UTAMA RENDER
+========================================= */
+
+function render() {
+
+  const t = +$("temp").value;
+  const h = +$("humidity").value;
+  const u = +$("uv").value;
+  const w = +$("wind").value;
+
+
+  /* Update angka kontrol */
+
+  $("tempOut").textContent = t+"°C";
+  $("humidityOut").textContent = h+"%";
+  $("uvOut").textContent = u;
+  $("windOut").textContent = w+" km/jam";
+
+
+  /* Update dashboard */
+
+  $("tempBig").textContent = t;
+  $("humidityMetric").textContent = h+"%";
+  $("uvMetric").textContent = u;
+
+
+  /* Mengambil kategori */
+
+  const [tn,td] = tempInfo(t);
+  const [hn,hd] = humidityInfo(h);
+  const [un,ud,uc] = uvInfo(u);
+
+
+  $("tempBadge").textContent = tn.toUpperCase();
+  $("envTitle").textContent = tn;
+  $("envDesc").textContent = td;
+
+  $("humidityLabel").textContent = hn;
+  $("uvLabel").textContent = un;
+
+
+  /* Menghitung suhu terasa */
+
+  let feels = null;
+  let feelsText = "Tidak tersedia";
+
+  if(t < 26.7) {
+
+    feels = t;
+    feelsText = "≈ "+Math.round(t)+"°C";
+
+  } else if(t <= 43.3 && h >= 40) {
+
+    feels = heatIndexC(t,h);
+    feelsText = "≈ "+Math.round(feels)+"°C";
+
+  } else if(t <= 43.3 && h < 40) {
+
+    feels = t;
+    feelsText = "≈ "+Math.round(t)+"°C*";
+
+  }
+
+
+  $("feelsMetric").textContent = feelsText;
+
+  $("feelsLabel").textContent =
+    t > 43.3
+      ? "Di luar rentang pendekatan Heat Index"
+      : (h < 40 && t >= 26.7
+          ? "Estimasi sederhana; kelembapan <40%"
+          : "Perkiraan Heat Index");
+
+
+  /* =====================================
+     KONDISI TUBUH
+  ===================================== */
+
+  let bodyTitle;
+  let bodyShort;
+  let bullets;
+  let notice;
+
+
+  if(t >= 41 || (feels !== null && feels >= 40)) {
+
+    bodyTitle = "Risiko panas sangat tinggi";
+
+    bodyShort =
+      "Tubuh dapat kesulitan melepaskan panas, terutama saat beraktivitas.";
+
+    bullets = [
+      "Risiko gangguan akibat panas meningkat.",
+      "Kelembapan tinggi dapat memperlambat penguapan keringat.",
+      "Hentikan aktivitas berat dan cari tempat sejuk."
+    ];
+
+    notice =
+      "Panas ekstrem dapat menjadi keadaan berbahaya. Kebingungan, pingsan, atau gangguan kesadaran adalah tanda darurat: segera cari bantuan medis.";
+
+  }
+
+  else if(t >= 33 || (feels !== null && feels >= 33)) {
+
+    bodyTitle = "Waspada panas";
+
+    bodyShort =
+      "Tubuh meningkatkan pelepasan panas melalui keringat.";
+
+    bullets = [
+      "Keringat dapat meningkat.",
+      "Risiko dehidrasi dan kelelahan bertambah.",
+      "Beristirahat dan minum air secara berkala."
+    ];
+
+    notice =
+      "Jika muncul pusing berat, mual, lemas, atau gejala memburuk, hentikan aktivitas dan cari bantuan.";
+
+  }
+
+  else if(t < 15) {
+
+    bodyTitle = "Respons terhadap dingin";
+
+    bodyShort =
+      "Tubuh berusaha mengurangi kehilangan panas.";
+
+    bullets = [
+      "Tubuh dapat menggigil.",
+      "Tangan dan kaki dapat terasa dingin.",
+      "Gunakan pakaian hangat dan tetap kering."
+    ];
+
+    notice =
+      "Paparan dingin berkepanjangan dapat berbahaya. Cari tempat hangat jika menggigil terus-menerus atau merasa sangat lemah.";
+
+  }
+
+  else {
+
+    bodyTitle = "Relatif nyaman";
+
+    bodyShort =
+      "Tubuh umumnya lebih mudah menjaga keseimbangan suhu.";
+
+    bullets = [
+      "Respons tubuh bergantung pada aktivitas.",
+      "Keringat dapat meningkat saat bergerak atau cuaca lembap.",
+      "Tetap perhatikan rasa haus dan kenyamanan."
+    ];
+
+    notice =
+      "Kondisi nyaman bersifat individual. Aktivitas berat, paparan matahari, dan kondisi kesehatan dapat mengubah risiko.";
+
+  }
+
+
+  $("bodyTitle").textContent = bodyTitle;
+  $("bodyShort").textContent = bodyShort;
+
+  $("bodyBullets").innerHTML =
+    bullets.map(x => "<li>"+x+"</li>").join("");
+
+  $("bodyNotice").textContent = notice;
+
+
+  /* =====================================
+     INTERPRETASI SIMULASI
+  ===================================== */
+
+  const tags = [
+    `Kelembapan: ${hn}`,
+    `UV: ${un}`,
+    `Angin: ${w} km/jam`
+  ];
+
+  $("resultTags").innerHTML =
+    tags.map((x,i) =>
+      `<span class="tag ${i===1 ? uc : ""}">${x}</span>`
+    ).join("");
+
+
+  let interp =
+    `Suhu ${t}°C tergolong ${tn.toLowerCase()}. ` +
+    `Kelembapan ${h}% termasuk ${hn.toLowerCase()}. ` +
+    `${hd} UV Index ${u} berada pada kategori ${un.toLowerCase()}. ${ud}.`;
+
+
+  if(t > 43.3) {
+
+    interp +=
+      ` Pada suhu ${t}°C, angka suhu terasa tidak dihitung dengan rumus Heat Index karena berada di luar rentang pendekatan yang digunakan. Perlakukan sebagai panas ekstrem.`;
+
+  }
+
+  else if(feels !== null) {
+
+    interp +=
+      ` Perkiraan suhu terasa: ${feelsText}. Nilai ini bukan pengukuran langsung dan bukan diagnosis risiko kesehatan.`;
+
+  }
+
+
+  if(w < 5) {
+
+    interp +=
+      " Angin lemah dapat mengurangi pendinginan melalui aliran udara.";
+
+  }
+
+
+  $("interpretation").textContent = interp;
+
+
+  /* =====================================
+     UPDATE SARAN KESEHATAN
+  ===================================== */
+
+  $("tipsList").innerHTML =
+    makeTips(t,h,u,w).map(x => `
+      <div class="tip">
+        <div class="tip-icon">${x[0]}</div>
+        <div>
+          <strong>${x[1]}</strong>
+          <span>${x[2]}</span>
+        </div>
+      </div>
+    `).join("");
+
+}
+
+
+/* =========================================
+   D. EVENT LISTENER SIMULASI
+========================================= */
+
+controls.forEach(id => {
+
+  $(id).addEventListener("input",render);
+
+});
+
+
+/* Menjalankan simulasi pertama kali */
+
+render();
+
+</script>
+
+</body>
+</html>
